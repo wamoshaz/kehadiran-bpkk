@@ -3,21 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0E4D45">
+<meta name="theme-color" content="#0A1F5C">
+<link rel="icon" href="jata.png">
 <title>Rekod Kehadiran BPKK</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="topbar"><div class="wrap">
-  <h1 id="tajuk">Rekod Kehadiran BPKK</h1>
-  <small>KKM, Putrajaya</small>
+<header class="hero"><div class="wrap">
+  <div class="brand">
+    <img src="jata.png" alt="Jata Negara" width="62" height="48">
+    <div><div class="kkm">Kementerian Kesihatan Malaysia</div>
+      <div class="bhg">Bahagian Pembangunan Kesihatan Keluarga</div></div>
+  </div>
+  <div class="clock" aria-live="off">
+    <div class="sys" id="tajuk">Sistem Rekod Kehadiran BPKK</div>
+    <time id="jam" class="num">--:--<span class="sec">--</span></time>
+    <div class="date" id="tarikh">&nbsp;</div>
+  </div>
 </div></header>
-<section class="clock" aria-live="off">
-  <time id="jam" class="num">--:--<span class="sec">--</span></time>
-  <div class="date" id="tarikh">&nbsp;</div>
-</section>
 
 <main class="wrap" id="app">
   <div class="card punch loading" id="muat">Memuatkan…</div>
@@ -75,6 +80,24 @@
   const HARI = { Mon: 'Isnin', Tue: 'Selasa', Wed: 'Rabu', Thu: 'Khamis', Fri: 'Jumaat', Sat: 'Sabtu', Sun: 'Ahad' };
   const BULAN = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
   let offset = 0, data = null, saya = null, pilihan = null, pending = null;
+  const ADMIN = { nama: 'Dr Wan Mohd Shariffuddin bin Zainudin', tel: '0162973949', telPapar: '016-297 3949', emel: 'wanmohd@moh.gov.my' };
+  const ikon = {
+    tel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>',
+    wa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg>',
+    emel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>'
+  };
+  function kadPentadbir(tajuk) {
+    return `<section class="card contact" aria-label="Hubungi pentadbir sistem">
+      <div class="avatar">WM</div>
+      <div><h2>${tajuk || 'Perlu bantuan? Hubungi pentadbir sistem'}</h2><strong>${ADMIN.nama}</strong></div>
+      <p class="detail num">${ADMIN.telPapar} &nbsp;|&nbsp; ${ADMIN.emel}</p>
+      <div class="links">
+        <a href="tel:+6${ADMIN.tel}">${ikon.tel}Telefon</a>
+        <a href="https://wa.me/6${ADMIN.tel}" target="_blank" rel="noopener">${ikon.wa}WhatsApp</a>
+        <a href="mailto:${ADMIN.emel}?subject=Sistem%20Rekod%20Kehadiran%20BPKK">${ikon.emel}Emel</a>
+      </div></section>`;
+  }
+  const inisial = (n) => n.replace(/^(Dr\.?|Dato'?|Datin|Y\.M\.?|Pn\.|En\.|Cik|Mtrn\.|MA|Tn\.)\s+/gi, '').split(/\s+/).filter(w => !/^(bin|binti|a\/[lp])$/i.test(w)).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
   /* ---------- ID peranti ---------- */
   function deviceId() {
@@ -138,13 +161,13 @@
       data = await K.api({ action: 'init', deviceId: DEV });
       if (!data.ok) throw new Error(data.mesej);
       offset = data.now - Date.now(); tick();
-      if (data.tetapan && data.tetapan.namaSistem) { $('tajuk').textContent = data.tetapan.namaSistem; document.title = data.tetapan.namaSistem; }
+      if (data.tetapan && data.tetapan.namaSistem) { $('tajuk').textContent = data.tetapan.namaSistem; }
       $('cutiJenis').innerHTML = data.jenisCuti.map(j => '<option>' + esc(j) + '</option>').join('');
       saya = data.saya;
       saya ? paparUtama() : paparPilihNama();
     } catch (e) {
       app.innerHTML = '<div class="card punch"><div class="note err">' + esc(e.message) + '</div>' +
-        '<div class="action"><button class="btn ghost" onclick="location.reload()">Cuba lagi</button></div></div>';
+        '<div class="action"><button class="btn ghost" onclick="location.reload()">Cuba lagi</button></div></div>' + kadPentadbir();
     }
   }
 
@@ -152,7 +175,7 @@
   function paparPilihNama() {
     app.innerHTML = `
       <div class="card punch">
-        <div class="picker-intro" style="padding-top:0">
+        <div class="picker-intro">
           <h2>Pilih nama anda</h2>
           <p>Kali pertama sahaja. Selepas ini telefon anda akan terus kenal nama anda.</p>
         </div>
@@ -160,7 +183,7 @@
       <div class="search"><input type="search" id="cari" placeholder="Taip nama atau sektor" autocomplete="off" aria-label="Cari nama"></div>
       <div class="card" style="padding:0;overflow:hidden"><ul class="names" id="senarai"></ul></div>
       <div class="note" id="pilihNota" hidden></div>
-      <p class="foot">Nama tiada dalam senarai? Hubungi pentadbir sistem.</p>`;
+      ${kadPentadbir('Nama tiada dalam senarai? Hubungi pentadbir sistem')}`;
     const render = (q) => {
       q = q.trim().toLowerCase();
       const list = data.staf.filter(s => !q || s.nama.toLowerCase().includes(q) || s.sektor.toLowerCase().includes(q));
@@ -213,7 +236,7 @@
                 <p class="hint">Anda telah keluar. Tekan hanya jika anda menyambung kerja dan mahu kemas kini masa keluar.</p>`;
     app.innerHTML = `
       <div class="card punch">
-        <div class="who"><div><strong>${esc(saya.nama)}</strong><span>${esc(saya.sektor)}</span></div></div>
+        <div class="who"><div class="avatar" aria-hidden="true">${esc(inisial(saya.nama))}</div><div><strong>${esc(saya.nama)}</strong><span>${esc(saya.sektor)}</span></div></div>
         <div class="slots">${slot('in', 'Masuk', h.masuk, h.lokasiMasuk, stampWhich === 'in')}${slot('out', 'Keluar', h.keluar, h.lokasiKeluar, stampWhich === 'out')}</div>
         ${h.isu ? '<div class="issue">' + esc(h.isu) + '</div>' : ''}
         <div class="action">${act}</div>
@@ -222,21 +245,21 @@
 
       <section class="section card">
         <h2>Laporan kehadiran bulanan</h2>
-        <div class="row">
-          <input type="month" id="bulan" value="${bulanIni()}" aria-label="Bulan laporan">
-          <button class="btn small" id="btnPDF" style="flex:0 0 auto">Muat turun PDF</button>
-        </div>
+        <p class="sub">Muat turun rekod masuk dan keluar anda dalam format PDF.</p>
+        <input type="month" id="bulan" value="${bulanIni()}" aria-label="Bulan laporan">
+        <button class="btn" id="btnPDF" style="margin-top:10px;font-size:1rem;padding:14px">Muat turun PDF</button>
         <div class="note" id="notaPDF" hidden></div>
       </section>
 
       <section class="section card">
         <h2>Cuti atau tidak hadir</h2>
-        <p style="margin:0 0 12px;color:var(--muted);font-size:.92rem">Rekod cuti, kursus atau tugas rasmi supaya laporan anda tidak menunjukkan "Tidak hadir".</p>
+        <p class="sub">Rekod cuti, kursus atau tugas rasmi supaya laporan anda tidak menunjukkan "Tidak hadir".</p>
         <button class="btn ghost" id="btnBukaCuti">Rekod cuti</button>
         <div class="note" id="notaCuti" hidden></div>
       </section>
 
-      <p class="foot">Bukan nama anda, atau tukar telefon? Minta pentadbir sistem reset pendaftaran telefon.</p>`;
+      ${kadPentadbir('Bukan nama anda, atau tukar telefon? Hubungi pentadbir sistem')}
+      <p class="foot">Rekod sementara sepanjang gangguan sistem ETAMS.</p>`;
 
     $('btnRekod').addEventListener('click', () => rekod($('btnRekod').dataset.type));
     $('btnPDF').addEventListener('click', muatPDF);

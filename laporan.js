@@ -29,13 +29,16 @@
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const W = doc.internal.pageSize.getWidth();
-    const teal = [14, 77, 69];
+    const teal = [31, 63, 168];
 
     doc.setFillColor(...teal);
     doc.rect(0, 0, W, 22, 'F');
+    doc.setFillColor(242, 194, 48); doc.rect(0, 22, W, 1, 'F');
     doc.setTextColor(255);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
     doc.text('LAPORAN KEHADIRAN PEGAWAI', 14, 11);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+    doc.text('Kementerian Kesihatan Malaysia', W - 14, 11, { align: 'right' });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
     doc.text(rep.namaSistem || 'Sistem Rekod Kehadiran', 14, 17);
 
@@ -78,7 +81,7 @@
         if (d.section !== 'body') return;
         const h = rep.hari[d.row.index];
         if (h.jenis === 'hujung_minggu' || h.jenis === 'cuti_umum' || h.jenis === 'tiada_data') {
-          d.cell.styles.fillColor = [238, 242, 241]; d.cell.styles.textColor = [91, 107, 104];
+          d.cell.styles.fillColor = [238, 242, 251]; d.cell.styles.textColor = [86, 97, 126];
         } else if (h.jenis === 'cuti') {
           d.cell.styles.fillColor = [232, 236, 250];
         }
@@ -98,7 +101,7 @@
       head: [['Hari bekerja', 'Hadir', 'Lewat masuk', 'Balik awal', 'Tiada rekod keluar', 'Tugas luar', 'Cuti', 'Tidak hadir']],
       body: [[R.hariBekerja, R.hadir, R.lewat, R.balikAwal, R.tiadaKeluar, R.tugasLuar, R.cuti, R.tidakHadir]],
       theme: 'grid', styles: { fontSize: 8.5, halign: 'center', lineColor: [213, 222, 220], lineWidth: .2 },
-      headStyles: { fillColor: [238, 242, 241], textColor: [20, 36, 33] },
+      headStyles: { fillColor: [238, 242, 251], textColor: [14, 26, 58] },
       margin: { left: 14, right: 14 }
     });
 

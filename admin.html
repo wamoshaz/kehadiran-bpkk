@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<link rel="icon" href="jata.png">
 <title>Admin · Rekod Kehadiran BPKK</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 <style>
   .wide { max-width: 1100px; margin: 0 auto; padding: 0 16px 40px; }
-  .tabs { display: flex; gap: 6px; margin: 18px 0 14px; flex-wrap: wrap; }
+  .tabs { gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
   .tabs button { border: 0; background: transparent; padding: 10px 14px; border-radius: 10px; font-weight: 600; cursor: pointer; color: var(--muted); }
   .tabs button[aria-selected=true] { background: var(--paper); color: var(--teal); box-shadow: 0 1px 0 var(--line); }
   .tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
@@ -28,18 +29,35 @@
   .t-cuti { background: #E8ECFA; color: #26306E; }
   .tblwrap { overflow: auto; border-radius: var(--radius-sm); max-height: 70vh; box-shadow: 0 1px 0 var(--line); }
   td .btn.small { display: inline-flex; padding: 5px 10px; font-size: .8rem; }
-  .login { max-width: 380px; margin: 60px auto; }
+  .login { max-width: 400px; margin: -40px auto 0; position: relative; }
+  .admin-hero { padding: 18px 20px 30px; }
+  .hero-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding-bottom: 0; }
+  .admin-title { text-align: right; display: flex; flex-direction: column; font-size: .82rem; position: relative; }
+  .admin-title strong { font-size: 1.05rem; }
+  .admin-title span { opacity: .85; }
+  .admin-title a { color: #fff; }
+  .tabs { background: #fff; padding: 6px; border-radius: 14px; display: inline-flex; box-shadow: var(--shadow); margin-top: -18px; position: relative; }
+  .tabs button[aria-selected=true] { background: var(--grad); color: #fff; box-shadow: none; }
+  th { background: #F3F6FE; }
+  td.grp { background: #E6ECFC; color: var(--royal); }
+  .stats > div { background: #fff; border-radius: 14px; padding: 10px 16px; box-shadow: 0 1px 0 rgba(10,31,92,.06); min-width: 110px; }
+  .stats b { color: var(--royal); }
 </style>
 </head>
 <body>
-<header class="topbar"><div class="wide" style="display:flex;justify-content:space-between;align-items:baseline;padding-bottom:0">
-  <h1>Admin · Rekod Kehadiran BPKK</h1><small id="keluarAdmin"></small>
+<header class="hero admin-hero"><div class="wide hero-row">
+  <div class="brand">
+    <img src="jata.png" alt="Jata Negara" width="62" height="48">
+    <div><div class="kkm">Kementerian Kesihatan Malaysia</div>
+      <div class="bhg">Bahagian Pembangunan Kesihatan Keluarga</div></div>
+  </div>
+  <div class="admin-title"><strong>Panel pentadbir</strong><span>Sistem Rekod Kehadiran BPKK</span><span id="keluarAdmin"></span></div>
 </div></header>
 
 <div id="app" class="wide">
   <form class="card login" id="frmLogin">
     <h2 style="margin:0 0 6px;font-size:1.15rem">Log masuk admin</h2>
-    <p style="margin:0 0 14px;color:var(--muted);font-size:.92rem">Kata laluan ada dalam tab <b>Tetapan</b> Google Sheet sistem.</p>
+    <p style="margin:0 0 14px;color:var(--muted);font-size:.92rem">Kata laluan ada dalam tab <b>Tetapan</b> Google Sheet sistem. Masalah log masuk? Hubungi Dr Wan Mohd Shariffuddin bin Zainudin, <a href="tel:+60162973949">016-297 3949</a> atau <a href="mailto:wanmohd@moh.gov.my">wanmohd@moh.gov.my</a>.</p>
     <label class="field"><span>Kata laluan admin</span><input type="password" id="kunci" autocomplete="current-password" required></label>
     <button class="btn" type="submit" id="btnLogin">Log masuk</button>
     <div class="note" id="notaLogin" hidden></div>
@@ -74,7 +92,7 @@
       const r = await K.api({ action: 'adminLogin', key: KEY });
       if (!r.ok) { note($('notaLogin'), 'err', r.mesej); return; }
       sessionStorage.setItem('bpkk_admin', KEY); T = r.tetapan; offset = r.now - Date.now();
-      $('keluarAdmin').innerHTML = '<a href="#" style="color:#fff" id="lnkKeluar">Log keluar</a>';
+      $('keluarAdmin').innerHTML = '<a href="#" id="lnkKeluar">Log keluar</a>';
       $('lnkKeluar').onclick = (e) => { e.preventDefault(); logout(); };
       shell();
     } catch (e) { note($('notaLogin'), 'err', e.message); }
