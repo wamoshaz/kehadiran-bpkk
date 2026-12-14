@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin · Rekod Kehadiran BPKK</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+  .wide { max-width: 1100px; margin: 0 auto; padding: 0 16px 40px; }
+  .tabs { display: flex; gap: 6px; margin: 18px 0 14px; flex-wrap: wrap; }
+  .tabs button { border: 0; background: transparent; padding: 10px 14px; border-radius: 10px; font-weight: 600; cursor: pointer; color: var(--muted); }
+  .tabs button[aria-selected=true] { background: var(--paper); color: var(--teal); box-shadow: 0 1px 0 var(--line); }
+  .tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .tools input { width: auto; min-width: 160px; }
+  .tools input[type=search] { flex: 1; min-width: 200px; }
+  .stats { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 14px; }
+  .stats div { font-size: .85rem; color: var(--muted); }
+  .stats b { display: block; font-size: 1.6rem; color: var(--ink); line-height: 1.1; }
+  table { width: 100%; border-collapse: collapse; background: var(--paper); font-size: .88rem; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--bg); vertical-align: top; }
+  th { background: #F5F8F7; font-size: .8rem; color: var(--muted); position: sticky; top: 0; }
+  td.grp { background: #E4ECEA; font-weight: 700; color: var(--teal); font-size: .82rem; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: .78rem; font-weight: 600; }
+  .t-ok { background: var(--ok-bg); color: #0F5132; } .t-warn { background: var(--warn-bg); color: #6B3D05; }
+  .t-err { background: var(--err-bg); color: #7A1A12; } .t-mute { background: #EEF2F1; color: var(--muted); }
+  .t-cuti { background: #E8ECFA; color: #26306E; }
+  .tblwrap { overflow: auto; border-radius: var(--radius-sm); max-height: 70vh; box-shadow: 0 1px 0 var(--line); }
+  td .btn.small { display: inline-flex; padding: 5px 10px; font-size: .8rem; }
+  .login { max-width: 380px; margin: 60px auto; }
+</style>
+</head>
+<body>
+<header class="topbar"><div class="wide" style="display:flex;justify-content:space-between;align-items:baseline;padding-bottom:0">
+  <h1>Admin · Rekod Kehadiran BPKK</h1><small id="keluarAdmin"></small>
+</div></header>
+
+<div id="app" class="wide">
+  <form class="card login" id="frmLogin">
+    <h2 style="margin:0 0 6px;font-size:1.15rem">Log masuk admin</h2>
+    <p style="margin:0 0 14px;color:var(--muted);font-size:.92rem">Kata laluan ada dalam tab <b>Tetapan</b> Google Sheet sistem.</p>
+    <label class="field"><span>Kata laluan admin</span><input type="password" id="kunci" autocomplete="current-password" required></label>
+    <button class="btn" type="submit" id="btnLogin">Log masuk</button>
+    <div class="note" id="notaLogin" hidden></div>
+  </form>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="config.js"></script>
+<script src="laporan.js"></script>
+<script>
+(function () {
+  const K = window.Kehadiran;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const note = (el, t, m) => { el.className = 'note ' + t; el.textContent = m; el.hidden = !m; };
+  let KEY = sessionStorage.getItem('bpkk_admin') || '', T = null, offset = 0, tab = 'harian';
+
+  function klTarikh() {
+    const p = {}; new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(new Date(Date.now() + offset)).forEach(x => p[x.type] = x.value);
+    return p.year + '-' + p.month + '-' + p.day;
+  }
+  async function call(p) { const r = await K.api({ key: KEY, ...p }); if (!r.ok && r.kod === 'BAD_KEY') { logout(); } return r; }
+  function logout() { sessionStorage.removeItem('bpkk_admin'); location.reload(); }
+
+  $('frmLogin').addEventListener('submit', async (e) => {
+    e.preventDefault(); KEY = $('kunci').value.trim(); await login();
+  });
+  async function login() {
+    try {
+      const r = await K.api({ action: 'adminLogin', key: KEY });
+      if (!r.ok) { note($('notaLogin'), 'err', r.mesej); return; }
+      sessionStorage.setItem('bpkk_admin', KEY); T = r.tetapan; offset = r.now - Date.now();
+      $('keluarAdmin').innerHTML = '<a href="#" style="color:#fff" id="lnkKeluar">Log keluar</a>';
+      $('lnkKeluar').onclick = (e) => { e.preventDefault(); logout(); };
+      shell();
+    } catch (e) { note($('notaLogin'), 'err', e.message); }
+  }
+
+  function shell() {
+    $('app').innerHTML = `
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="harian">Kehadiran harian</button>
+        <button role="tab" data-tab="bulanan">Ringkasan bulanan</button>
+        <button role="tab" data-tab="lokasi">Lokasi pejabat</button>
+      </nav>
+      <div id="isi"></div>`;
+    document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => buka(b.dataset.tab));
+    buka(tab);
+  }
+  function buka(t) {
+    tab = t;
+    document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
+    ({ harian, bulanan, lokasi })[t]();
+  }
+
+  /* ---------- Harian ---------- */
+  function harian() {
+    $('isi').innerHTML = `
+      <div class="tools">
+        <input type="date" id="hTarikh" value="${klTarikh()}" aria-label="Tarikh">
+        <input type="search" id="hCari" placeholder="Tapis nama atau sektor" aria-label="Tapis">
+        <button class="btn small" id="hMuat">Muat semula</button>
+      </div>
+      <div class="stats" id="hStat"></div>
+      <div class="note" id="hNota" hidden></div>
+      <div class="tblwrap"><table><thead><tr><th>Nama</th><th>Masuk</th><th>Keluar</th><th>Status / catatan</th><th>Telefon</th><th></th></tr></thead><tbody id="hBody"><tr><td colspan="6" class="empty">Memuatkan…</td></tr></tbody></table></div>`;
+    let rows = [];
+    const draw = () => {
+      const q = $('hCari').value.trim().toLowerCase();
+      let html = '', grp = '';
+      rows.filter(s => !q || s.nama.toLowerCase().includes(q) || s.sektor.toLowerCase().includes(q)).forEach(s => {
+        if (s.sektor !== grp) { grp = s.sektor; html += `<tr><td colspan="6" class="grp">${esc(grp)}</td></tr>`; }
+        let st = '';
+        if (s.isu) st += `<span class="tag t-warn">${esc(s.isu)}</span> `;
+        if (s.cuti) st += `<span class="tag t-cuti">${esc(s.cuti)}</span> `;
+        if (!s.masuk && !s.keluar && !s.cuti) st += `<span class="tag t-mute">Belum direkod</span> `;
+        if (s.catatan) st += `<div style="color:var(--muted);font-size:.8rem">${esc(s.catatan)}</div>`;
+        html += `<tr><td>${esc(s.nama)}</td>
+          <td class="num">${esc(s.masuk.slice(0, 5))}<div style="color:var(--muted);font-size:.78rem">${esc(s.lokasiMasuk)}</div></td>
+          <td class="num">${esc(s.keluar.slice(0, 5))}<div style="color:var(--muted);font-size:.78rem">${esc(s.lokasiKeluar)}</div></td>
+          <td>${st}</td>
+          <td>${s.peranti ? '<span class="tag t-ok">Berdaftar</span>' : '<span class="tag t-mute">Belum</span>'}</td>
+          <td style="white-space:nowrap"><button class="btn small ghost" data-pdf="${esc(s.id)}">PDF</button>
+            ${s.peranti ? `<button class="btn small danger" data-reset="${esc(s.id)}" data-nama="${esc(s.nama)}">Reset telefon</button>` : ''}</td></tr>`;
+      });
+      $('hBody').innerHTML = html || '<tr><td colspan="6" class="empty">Tiada padanan.</td></tr>';
+    };
+    const load = async () => {
+      $('hBody').innerHTML = '<tr><td colspan="6" class="empty">Memuatkan…</td></tr>';
+      const r = await call({ action: 'adminOverview', tarikh: $('hTarikh').value });
+      if (!r.ok) { note($('hNota'), 'err', r.mesej); return; }
+      rows = r.senarai;
+      const hadir = rows.filter(s => s.masuk || s.keluar).length, cuti = rows.filter(s => s.cuti && !s.masuk).length;
+      const lewat = rows.filter(s => /Lewat/.test(s.isu)).length, luar = rows.filter(s => /Tugas luar/.test(s.catatan)).length;
+      $('hStat').innerHTML = `<div><b>${hadir}</b>Hadir</div><div><b>${rows.length - hadir - cuti}</b>Belum direkod</div>
+        <div><b>${cuti}</b>Cuti</div><div><b>${lewat}</b>Lewat masuk</div><div><b>${luar}</b>Tugas luar</div><div><b>${rows.length}</b>Jumlah staf</div>`;
+      draw();
+    };
+    $('hCari').oninput = draw; $('hMuat').onclick = load; $('hTarikh').onchange = load;
+    $('hBody').onclick = async (e) => {
+      const p = e.target.closest('[data-pdf]'), rs = e.target.closest('[data-reset]');
+      if (p) pdf(p.dataset.pdf, $('hTarikh').value.slice(0, 7), $('hNota'));
+      if (rs) {
+        if (!confirm('Reset pendaftaran telefon untuk ' + rs.dataset.nama + '?\nStaf perlu daftar semula di pejabat.')) return;
+        const r = await call({ action: 'adminReset', id: rs.dataset.reset });
+        note($('hNota'), r.ok ? 'ok' : 'err', r.mesej); if (r.ok) load();
+      }
+    };
+    load();
+  }
+
+  async function pdf(id, month, nota) {
+    note(nota, 'ok', 'Menjana PDF…');
+    try {
+      const r = await call({ action: 'adminReport', id, month });
+      if (!r.ok) throw new Error(r.mesej);
+      note(nota, 'ok', 'Dimuat turun: ' + K.janaPDF(r));
+    } catch (e) { note(nota, 'err', e.message); }
+  }
+
+  /* ---------- Bulanan ---------- */
+  function bulanan() {
+    $('isi').innerHTML = `
+      <div class="tools">
+        <input type="month" id="bBulan" value="${klTarikh().slice(0, 7)}" aria-label="Bulan">
+        <button class="btn small" id="bMuat">Papar</button>
+        <button class="btn small ghost" id="bCSV">Muat turun CSV (Excel)</button>
+      </div>
+      <div class="note" id="bNota" hidden></div>
+      <div class="tblwrap"><table><thead><tr><th>Nama</th><th>Hari bekerja</th><th>Hadir</th><th>Lewat</th><th>Balik awal</th><th>Tiada keluar</th><th>Tugas luar</th><th>Cuti</th><th>Tidak hadir</th><th></th></tr></thead><tbody id="bBody"></tbody></table></div>`;
+    let data = null;
+    const load = async () => {
+      $('bBody').innerHTML = '<tr><td colspan="10" class="empty">Memuatkan…</td></tr>';
+      const r = await call({ action: 'adminMonthly', month: $('bBulan').value });
+      if (!r.ok) { note($('bNota'), 'err', r.mesej); return; }
+      data = r; let html = '', grp = '';
+      r.senarai.forEach(s => {
+        if (s.sektor !== grp) { grp = s.sektor; html += `<tr><td colspan="10" class="grp">${esc(grp)}</td></tr>`; }
+        const R = s.ringkasan;
+        const c = (v, cls) => `<td class="num">${v ? `<span class="tag ${cls}">${v}</span>` : '0'}</td>`;
+        html += `<tr><td>${esc(s.nama)}</td><td class="num">${R.hariBekerja}</td><td class="num">${R.hadir}</td>
+          ${c(R.lewat, 't-warn')}${c(R.balikAwal, 't-warn')}${c(R.tiadaKeluar, 't-warn')}${c(R.tugasLuar, 't-mute')}${c(R.cuti, 't-cuti')}${c(R.tidakHadir, 't-err')}
+          <td><button class="btn small ghost" data-pdf="${esc(s.id)}">PDF</button></td></tr>`;
+      });
+      $('bBody').innerHTML = html;
+    };
+    $('bMuat').onclick = load;
+    $('bBody').onclick = (e) => { const p = e.target.closest('[data-pdf]'); if (p) pdf(p.dataset.pdf, $('bBulan').value, $('bNota')); };
+    $('bCSV').onclick = () => {
+      if (!data) return;
+      const head = ['Nama', 'Cawangan', 'Sektor', 'Hari bekerja', 'Hadir', 'Lewat masuk', 'Balik awal', 'Tiada rekod keluar', 'Tugas luar', 'Cuti', 'Tidak hadir'];
+      const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+      const lines = [head.map(q).join(',')].concat(data.senarai.map(s => {
+        const R = s.ringkasan;
+        return [s.nama, s.cawangan, s.sektor, R.hariBekerja, R.hadir, R.lewat, R.balikAwal, R.tiadaKeluar, R.tugasLuar, R.cuti, R.tidakHadir].map(q).join(',');
+      }));
+      const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = 'Ringkasan_Kehadiran_BPKK_' + data.bulan.replace('-', '') + '.csv'; a.click();
+    };
+    load();
+  }
+
+  /* ---------- Lokasi ---------- */
+  function lokasi() {
+    $('isi').innerHTML = `
+      <div class="card" style="max-width:560px">
+        <h2 style="margin:0 0 6px;font-size:1.05rem">Kawasan pejabat</h2>
+        <p style="margin:0 0 14px;color:var(--muted);font-size:.92rem">Staf dalam radius ini dikira "dalam kawasan". Cara paling tepat: berdiri di tengah-tengah pejabat (contohnya lobi Blok E10), kemudian tekan butang di bawah.</p>
+        <div class="row">
+          <label class="field"><span>Latitud</span><input type="number" step="any" id="lLat" value="${T.lat}"></label>
+          <label class="field"><span>Longitud</span><input type="number" step="any" id="lLng" value="${T.lng}"></label>
+        </div>
+        <label class="field"><span>Radius (meter)</span><input type="number" id="lRad" min="50" max="5000" value="${T.radius}"></label>
+        <p style="font-size:.88rem;margin:0 0 14px"><a id="lPeta" target="_blank" rel="noopener" style="color:var(--teal)">Lihat titik ini dalam Google Maps</a></p>
+        <div class="row">
+          <button class="btn ghost" id="lSini">Guna lokasi saya sekarang</button>
+          <button class="btn" id="lSimpan">Simpan</button>
+        </div>
+        <div class="note" id="lNota" hidden></div>
+      </div>`;
+    const peta = () => $('lPeta').href = 'https://www.google.com/maps?q=' + $('lLat').value + ',' + $('lLng').value;
+    peta(); $('lLat').oninput = $('lLng').oninput = peta;
+    $('lSini').onclick = () => {
+      note($('lNota'), 'ok', 'Mengesan lokasi…');
+      navigator.geolocation.getCurrentPosition(p => {
+        $('lLat').value = p.coords.latitude.toFixed(6); $('lLng').value = p.coords.longitude.toFixed(6); peta();
+        note($('lNota'), 'ok', 'Lokasi dikesan (ketepatan ±' + Math.round(p.coords.accuracy) + ' m). Tekan Simpan untuk guna titik ini.');
+      }, e => note($('lNota'), 'err', 'Lokasi tidak dapat dikesan: ' + e.message), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    };
+    $('lSimpan').onclick = async () => {
+      const r = await call({ action: 'adminSetOffice', lat: $('lLat').value, lng: $('lLng').value, radius: $('lRad').value });
+      if (r.ok) T = r.tetapan;
+      note($('lNota'), r.ok ? 'ok' : 'err', r.mesej);
+    };
+  }
+
+  if (KEY) login();
+})();
+</script>
+</body>
+</html>

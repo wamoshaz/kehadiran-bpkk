@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E4D45">
+<title>Rekod Kehadiran BPKK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar"><div class="wrap">
+  <h1 id="tajuk">Rekod Kehadiran BPKK</h1>
+  <small>KKM, Putrajaya</small>
+</div></header>
+<section class="clock" aria-live="off">
+  <time id="jam" class="num">--:--<span class="sec">--</span></time>
+  <div class="date" id="tarikh">&nbsp;</div>
+</section>
+
+<main class="wrap" id="app">
+  <div class="card punch loading" id="muat">Memuatkan…</div>
+</main>
+
+<!-- Daftar telefon -->
+<dialog id="dlgDaftar">
+  <h3>Daftar telefon ini?</h3>
+  <p>Telefon ini akan disimpan untuk <strong id="daftarNama"></strong>. Selepas itu, nama ini hanya boleh direkod dari telefon ini, dan telefon ini hanya untuk nama ini.</p>
+  <p>Anda perlu berada di pejabat untuk mendaftar.</p>
+  <div class="row">
+    <button class="btn ghost" data-close>Batal</button>
+    <button class="btn" id="btnDaftar">Daftar</button>
+  </div>
+</dialog>
+
+<!-- Tugas luar -->
+<dialog id="dlgLuar">
+  <h3>Anda di luar kawasan pejabat</h3>
+  <p id="luarMesej"></p>
+  <label class="field"><span>Tujuan tugas luar</span>
+    <textarea id="luarSebab" maxlength="200" placeholder="Contoh: Mesyuarat di Blok E3, KKM"></textarea></label>
+  <p style="font-size:.85rem">Rekod ini akan ditanda "Tugas luar" bersama lokasi anda dalam laporan.</p>
+  <div class="row">
+    <button class="btn ghost" data-close>Batal</button>
+    <button class="btn" id="btnLuar">Rekod tugas luar</button>
+  </div>
+</dialog>
+
+<!-- Cuti -->
+<dialog id="dlgCuti">
+  <h3>Rekod cuti atau tidak hadir</h3>
+  <p>Catatan ini akan dipaparkan dalam laporan bulanan anda.</p>
+  <label class="field"><span>Jenis</span><select id="cutiJenis"></select></label>
+  <div class="row">
+    <label class="field"><span>Dari</span><input type="date" id="cutiMula"></label>
+    <label class="field"><span>Hingga</span><input type="date" id="cutiTamat"></label>
+  </div>
+  <label class="field"><span>Catatan (pilihan)</span><input type="text" id="cutiCatatan" maxlength="200"></label>
+  <div class="row">
+    <button class="btn ghost" data-close>Batal</button>
+    <button class="btn" id="btnCuti">Simpan</button>
+  </div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="config.js"></script>
+<script src="laporan.js"></script>
+<script>
+(function () {
+  const K = window.Kehadiran;
+  const $ = (id) => document.getElementById(id);
+  const app = $('app');
+  const HARI = { Mon: 'Isnin', Tue: 'Selasa', Wed: 'Rabu', Thu: 'Khamis', Fri: 'Jumaat', Sat: 'Sabtu', Sun: 'Ahad' };
+  const BULAN = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+  let offset = 0, data = null, saya = null, pilihan = null, pending = null;
+
+  /* ---------- ID peranti ---------- */
+  function deviceId() {
+    let id = null;
+    try { id = localStorage.getItem('bpkk_peranti'); } catch (e) {}
+    if (!id) {
+      const m = document.cookie.match(/(?:^|; )bpkk_peranti=([^;]+)/);
+      if (m) id = m[1];
+    }
+    if (!id) {
+      id = (crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''));
+    }
+    try { localStorage.setItem('bpkk_peranti', id); } catch (e) {}
+    document.cookie = 'bpkk_peranti=' + id + '; max-age=' + 60 * 60 * 24 * 400 + '; path=/; SameSite=Lax; Secure';
+    return id;
+  }
+  const DEV = deviceId();
+
+  /* ---------- Jam ---------- */
+  function parts(ms) {
+    const o = {};
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', weekday: 'short' })
+      .formatToParts(new Date(ms)).forEach(p => o[p.type] = p.value);
+    return o;
+  }
+  function tick() {
+    const p = parts(Date.now() + offset);
+    $('jam').innerHTML = p.hour + ':' + p.minute + '<span class="sec">' + p.second + '</span>';
+    $('tarikh').textContent = HARI[p.weekday] + ', ' + p.day + ' ' + BULAN[p.month - 1] + ' ' + p.year;
+  }
+  setInterval(tick, 1000); tick();
+  function bulanIni() { const p = parts(Date.now() + offset); return p.year + '-' + String(p.month).padStart(2, '0'); }
+  function hariIniISO() { const p = parts(Date.now() + offset); return p.year + '-' + String(p.month).padStart(2, '0') + '-' + String(p.day).padStart(2, '0'); }
+
+  /* ---------- Util ---------- */
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function note(el, type, msg) { el.className = 'note ' + type; el.textContent = msg; el.hidden = !msg; }
+  function busy(btn, on, label) {
+    if (on) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>' + esc(label || 'Sila tunggu…'); }
+    else { btn.disabled = false; if (btn.dataset.label) btn.innerHTML = btn.dataset.label; }
+  }
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+
+  function lokasi() {
+    return new Promise((resolve, reject) => {
+      if (!window.isSecureContext || !navigator.geolocation) return reject(new Error('Pelayar ini tidak menyokong lokasi. Cuba Chrome atau Safari.'));
+      navigator.geolocation.getCurrentPosition(
+        p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
+        e => reject(new Error(e.code === 1
+          ? 'Akses lokasi disekat. Buka tetapan pelayar > Site settings > Location, benarkan untuk laman ini, kemudian cuba lagi.'
+          : e.code === 3 ? 'Lokasi mengambil masa terlalu lama. Pastikan GPS / Location dihidupkan dan cuba lagi.'
+          : 'Lokasi tidak dapat dikesan. Hidupkan GPS / Location dan cuba lagi.')),
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    });
+  }
+
+  /* ---------- Mula ---------- */
+  async function mula() {
+    try {
+      data = await K.api({ action: 'init', deviceId: DEV });
+      if (!data.ok) throw new Error(data.mesej);
+      offset = data.now - Date.now(); tick();
+      if (data.tetapan && data.tetapan.namaSistem) { $('tajuk').textContent = data.tetapan.namaSistem; document.title = data.tetapan.namaSistem; }
+      $('cutiJenis').innerHTML = data.jenisCuti.map(j => '<option>' + esc(j) + '</option>').join('');
+      saya = data.saya;
+      saya ? paparUtama() : paparPilihNama();
+    } catch (e) {
+      app.innerHTML = '<div class="card punch"><div class="note err">' + esc(e.message) + '</div>' +
+        '<div class="action"><button class="btn ghost" onclick="location.reload()">Cuba lagi</button></div></div>';
+    }
+  }
+
+  /* ---------- Pilih nama (kali pertama) ---------- */
+  function paparPilihNama() {
+    app.innerHTML = `
+      <div class="card punch">
+        <div class="picker-intro" style="padding-top:0">
+          <h2>Pilih nama anda</h2>
+          <p>Kali pertama sahaja. Selepas ini telefon anda akan terus kenal nama anda.</p>
+        </div>
+      </div>
+      <div class="search"><input type="search" id="cari" placeholder="Taip nama atau sektor" autocomplete="off" aria-label="Cari nama"></div>
+      <div class="card" style="padding:0;overflow:hidden"><ul class="names" id="senarai"></ul></div>
+      <div class="note" id="pilihNota" hidden></div>
+      <p class="foot">Nama tiada dalam senarai? Hubungi pentadbir sistem.</p>`;
+    const render = (q) => {
+      q = q.trim().toLowerCase();
+      const list = data.staf.filter(s => !q || s.nama.toLowerCase().includes(q) || s.sektor.toLowerCase().includes(q));
+      if (!list.length) { $('senarai').innerHTML = '<li class="empty">Tiada nama sepadan dengan "' + esc(q) + '".</li>'; return; }
+      let html = '', grp = '';
+      list.forEach(s => {
+        if (s.sektor !== grp) { grp = s.sektor; html += '<li class="grp">' + esc(grp) + '</li>'; }
+        html += '<li><button data-id="' + esc(s.id) + '">' + esc(s.nama) + '</button></li>';
+      });
+      $('senarai').innerHTML = html;
+    };
+    render('');
+    $('cari').addEventListener('input', e => render(e.target.value));
+    $('senarai').addEventListener('click', e => {
+      const b = e.target.closest('button[data-id]'); if (!b) return;
+      pilihan = data.staf.find(s => s.id === b.dataset.id);
+      $('daftarNama').textContent = pilihan.nama;
+      $('dlgDaftar').showModal();
+    });
+  }
+
+  $('btnDaftar').addEventListener('click', async () => {
+    const btn = $('btnDaftar');
+    busy(btn, true, 'Mengesan lokasi…');
+    try {
+      const loc = await lokasi();
+      const r = await K.api({ action: 'register', deviceId: DEV, id: pilihan.id, ua: navigator.userAgent, ...loc });
+      $('dlgDaftar').close();
+      if (!r.ok) { const n = $('pilihNota'); note(n, 'err', r.mesej); n.scrollIntoView({ behavior: 'smooth' }); return; }
+      saya = r.saya; paparUtama(); window.scrollTo(0, 0);
+    } catch (e) {
+      $('dlgDaftar').close(); note($('pilihNota'), 'err', e.message);
+    } finally { busy(btn, false); }
+  });
+
+  /* ---------- Skrin utama ---------- */
+  function slot(cls, label, masa, where, stampNow) {
+    const empty = !masa;
+    return `<div class="slot ${cls}"><div class="lbl">${label}</div>
+      <div class="stamp num ${empty ? 'empty' : 'inked'} ${stampNow ? 'press' : ''}">${empty ? '--:--' : esc(masa)}</div>
+      <div class="where">${esc(where || '')}</div></div>`;
+  }
+
+  function paparUtama(stampWhich) {
+    const h = saya.hariIni || {};
+    let act;
+    if (!h.masuk && !h.keluar) act = `<button class="btn in" id="btnRekod" data-type="in">Rekod masuk</button>`;
+    else if (!h.keluar) act = `<button class="btn out" id="btnRekod" data-type="out">Rekod keluar</button>`;
+    else act = `<button class="btn ghost" id="btnRekod" data-type="out">Kemas kini masa keluar</button>
+                <p class="hint">Anda telah keluar. Tekan hanya jika anda menyambung kerja dan mahu kemas kini masa keluar.</p>`;
+    app.innerHTML = `
+      <div class="card punch">
+        <div class="who"><div><strong>${esc(saya.nama)}</strong><span>${esc(saya.sektor)}</span></div></div>
+        <div class="slots">${slot('in', 'Masuk', h.masuk, h.lokasiMasuk, stampWhich === 'in')}${slot('out', 'Keluar', h.keluar, h.lokasiKeluar, stampWhich === 'out')}</div>
+        ${h.isu ? '<div class="issue">' + esc(h.isu) + '</div>' : ''}
+        <div class="action">${act}</div>
+        <div class="note" id="nota" hidden></div>
+      </div>
+
+      <section class="section card">
+        <h2>Laporan kehadiran bulanan</h2>
+        <div class="row">
+          <input type="month" id="bulan" value="${bulanIni()}" aria-label="Bulan laporan">
+          <button class="btn small" id="btnPDF" style="flex:0 0 auto">Muat turun PDF</button>
+        </div>
+        <div class="note" id="notaPDF" hidden></div>
+      </section>
+
+      <section class="section card">
+        <h2>Cuti atau tidak hadir</h2>
+        <p style="margin:0 0 12px;color:var(--muted);font-size:.92rem">Rekod cuti, kursus atau tugas rasmi supaya laporan anda tidak menunjukkan "Tidak hadir".</p>
+        <button class="btn ghost" id="btnBukaCuti">Rekod cuti</button>
+        <div class="note" id="notaCuti" hidden></div>
+      </section>
+
+      <p class="foot">Bukan nama anda, atau tukar telefon? Minta pentadbir sistem reset pendaftaran telefon.</p>`;
+
+    $('btnRekod').addEventListener('click', () => rekod($('btnRekod').dataset.type));
+    $('btnPDF').addEventListener('click', muatPDF);
+    $('btnBukaCuti').addEventListener('click', () => {
+      $('cutiMula').value = $('cutiTamat').value = hariIniISO(); $('cutiCatatan').value = '';
+      $('dlgCuti').showModal();
+    });
+  }
+
+  async function rekod(type, reason) {
+    const btn = $('btnRekod');
+    if (type === 'out' && saya.hariIni && saya.hariIni.keluar && !reason &&
+        !confirm('Kemas kini masa keluar daripada ' + saya.hariIni.keluar + ' kepada masa sekarang?')) return;
+    note($('nota'), '', '');
+    busy(btn, true, 'Mengesan lokasi…');
+    try {
+      const loc = pending ? pending.loc : await lokasi();
+      btn.innerHTML = '<span class="spinner"></span>Menghantar…';
+      const r = await K.api({ action: 'clock', type, deviceId: DEV, id: saya.id, ua: navigator.userAgent, reason: reason || '', ...loc });
+      if (!r.ok && r.kod === 'OUTSIDE_NEED_REASON') {
+        pending = { type, loc };
+        $('luarMesej').textContent = r.mesej; $('luarSebab').value = '';
+        $('dlgLuar').showModal(); busy(btn, false); return;
+      }
+      pending = null;
+      if (!r.ok) { busy(btn, false); note($('nota'), 'err', r.mesej); return; }
+      saya.hariIni = r.hariIni;
+      paparUtama(type);
+      note($('nota'), r.dalam ? 'ok' : 'warn',
+        (type === 'in' ? 'Masuk' : 'Keluar') + ' direkodkan pada ' + r.masa.slice(0, 5) + (r.dalam ? '.' : ' sebagai tugas luar.'));
+    } catch (e) {
+      pending = null; busy(btn, false); note($('nota'), 'err', e.message);
+    }
+  }
+
+  $('btnLuar').addEventListener('click', () => {
+    const s = $('luarSebab').value.trim();
+    if (s.length < 5) { $('luarSebab').focus(); $('luarSebab').placeholder = 'Sila nyatakan tujuan (sekurang-kurangnya 5 aksara)'; return; }
+    $('dlgLuar').close();
+    rekod(pending.type, s);
+  });
+  $('dlgLuar').querySelector('[data-close]').addEventListener('click', () => { pending = null; });
+
+  async function muatPDF() {
+    const btn = $('btnPDF'), n = $('notaPDF');
+    note(n, '', ''); busy(btn, true, 'Menjana…');
+    try {
+      const r = await K.api({ action: 'report', deviceId: DEV, id: saya.id, month: $('bulan').value || bulanIni() });
+      if (!r.ok) throw new Error(r.mesej);
+      const f = K.janaPDF(r);
+      note(n, 'ok', 'Laporan ' + K.namaBulan(r.bulan) + ' dimuat turun (' + f + ').');
+    } catch (e) { note(n, 'err', e.message); }
+    finally { busy(btn, false); }
+  }
+
+  $('btnCuti').addEventListener('click', async () => {
+    const btn = $('btnCuti');
+    busy(btn, true, 'Menyimpan…');
+    try {
+      const r = await K.api({ action: 'cuti', deviceId: DEV, id: saya.id, jenis: $('cutiJenis').value,
+        mula: $('cutiMula').value, tamat: $('cutiTamat').value || $('cutiMula').value, catatan: $('cutiCatatan').value });
+      $('dlgCuti').close();
+      note($('notaCuti'), r.ok ? 'ok' : 'err', r.mesej);
+    } catch (e) { $('dlgCuti').close(); note($('notaCuti'), 'err', e.message); }
+    finally { busy(btn, false); }
+  });
+
+  mula();
+})();
+</script>
+</body>
+</html>
