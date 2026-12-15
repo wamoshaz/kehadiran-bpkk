@@ -12,10 +12,10 @@
 </head>
 <body>
 <header class="hero"><div class="wrap">
-  <div class="brand">
-    <img src="jata.png" alt="Jata Negara" width="62" height="48">
-    <div><div class="kkm">Kementerian Kesihatan Malaysia</div>
-      <div class="bhg">Bahagian Pembangunan Kesihatan Keluarga</div></div>
+  <div class="brand center">
+    <img src="jata.png" alt="Jata Negara" width="72" height="56">
+    <div class="kkm">Kementerian Kesihatan Malaysia</div>
+    <div class="bhg">Bahagian Pembangunan Kesihatan Keluarga</div>
   </div>
   <div class="clock" aria-live="off">
     <div class="sys" id="tajuk">Sistem Rekod Kehadiran BPKK</div>
@@ -115,6 +115,41 @@
     const p = parts(Date.now() + offset);
     $('jam').innerHTML = p.hour + ':' + p.minute + '<span class="sec">' + p.second + '</span>';
     $('tarikh').textContent = HARI[p.weekday] + ', ' + p.day + ' ' + BULAN[p.month - 1] + ' ' + p.year;
+    kemaskiniJamKerja(p);
+  }
+
+  /* ---------- Jumlah jam bekerja hari ini ---------- */
+  const saat = (hms) => { const a = String(hms || '').split(':').map(Number); return a.length >= 2 && a.every(isFinite) ? a[0] * 3600 + a[1] * 60 + (a[2] || 0) : null; };
+  const fmtTempoh = (s) => { s = Math.max(0, Math.floor(s / 60)); return Math.floor(s / 60) + ' j ' + String(s % 60).padStart(2, '0') + ' min'; };
+  const fmtJam = (s) => { s = ((Math.round(s / 60) % 1440) + 1440) % 1440; return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+  function kemaskiniJamKerja(p) {
+    const el = document.getElementById('jamKerja'), sub = document.getElementById('jamSasar');
+    if (!el || !saya) return;
+    const h = saya.hariIni || {}, masuk = saat(h.masuk);
+    if (masuk === null) { el.textContent = '0 j 00 min'; sub.textContent = 'Belum rekod masuk'; return; }
+    const tamat = saat(h.keluar) ?? (Number(p.hour) * 3600 + Number(p.minute) * 60 + Number(p.second));
+    el.textContent = fmtTempoh(tamat - masuk);
+    const t = data && data.tetapan ? data.tetapan : {};
+    const awal = saat(t.masukAwal || '07:30'), jam = Number(t.jamKerja) || 9;
+    const bolehKeluar = Math.max(masuk, awal ?? masuk) + jam * 3600;
+    sub.textContent = h.keluar ? 'Keluar pada ' + h.keluar.slice(0, 5)
+      : (tamat >= bolehKeluar ? 'Cukup ' + jam + ' jam. Boleh rekod keluar.' : 'Cukup ' + jam + ' jam pada ' + fmtJam(bolehKeluar));
+  }
+
+  /* ---------- Jumlah kehadiran bulan ini ---------- */
+  let hadirCache = null;
+  async function muatHadirBulan() {
+    const el = document.getElementById('hadirBulan'), sub = document.getElementById('hadirSub');
+    if (!el) return;
+    if (hadirCache) { el.textContent = hadirCache.a; sub.textContent = hadirCache.b; }
+    try {
+      const r = await K.api({ action: 'report', deviceId: DEV, id: saya.id, month: bulanIni() });
+      const R = r.ok && r.ringkasan;
+      if (!R) return;
+      hadirCache = { a: R.hadir + ' hari', b: 'daripada ' + R.hariBekerja + ' hari bekerja' + (R.cuti ? ' · ' + R.cuti + ' cuti' : '') };
+      const e2 = document.getElementById('hadirBulan'), s2 = document.getElementById('hadirSub');
+      if (e2) { e2.textContent = hadirCache.a; s2.textContent = hadirCache.b; }
+    } catch (e) { if (!hadirCache) el.textContent = '–'; }
   }
   setInterval(tick, 1000); tick();
   function bulanIni() { const p = parts(Date.now() + offset); return p.year + '-' + String(p.month).padStart(2, '0'); }
@@ -226,6 +261,10 @@
         <div class="who"><div class="avatar" aria-hidden="true">${esc(inisial(saya.nama))}</div><div><strong>${esc(saya.nama)}</strong><span>${esc(saya.sektor)}</span></div></div>
         <div class="slots">${slot('in', 'Masuk', h.masuk, h.lokasiMasuk, stampWhich === 'in')}${slot('out', 'Keluar', h.keluar, h.lokasiKeluar, stampWhich === 'out')}</div>
         ${h.isu ? '<div class="issue">' + esc(h.isu) + '</div>' : ''}
+        <div class="stats">
+          <div class="stat"><span class="lbl">Jam bekerja hari ini</span><b id="jamKerja" class="num">–</b><small id="jamSasar">&nbsp;</small></div>
+          <div class="stat"><span class="lbl">Kehadiran bulan ini</span><b id="hadirBulan" class="num">…</b><small id="hadirSub">&nbsp;</small></div>
+        </div>
         <label class="field ulasan"><span>Ulasan (pilihan)</span>
           <textarea id="ulasan" maxlength="200" rows="2" placeholder="Contoh: Mesyuarat di luar, bekerja dari rumah, lewat kerana kesesakan"></textarea></label>
         <div class="action">${act}</div>
@@ -251,6 +290,7 @@
       <p class="foot">Rekod sementara sepanjang gangguan sistem ETAMS.</p>`;
 
     $('btnRekod').addEventListener('click', () => rekod($('btnRekod').dataset.type));
+    tick(); muatHadirBulan();
     $('btnPDF').addEventListener('click', muatPDF);
     $('btnBukaCuti').addEventListener('click', () => {
       $('cutiMula').value = $('cutiTamat').value = hariIniISO(); $('cutiCatatan').value = '';

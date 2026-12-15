@@ -46,6 +46,17 @@ a { color: var(--royal); }
 .brand img { width: 62px; height: auto; flex: 0 0 auto; filter: drop-shadow(0 2px 6px rgba(0,0,0,.25)); }
 .brand .kkm { font-weight: 700; font-size: 1.02rem; line-height: 1.2; letter-spacing: .005em; }
 .brand .bhg { font-size: .78rem; opacity: .82; line-height: 1.3; margin-top: 2px; }
+.brand.center { flex-direction: column; justify-content: center; text-align: center; gap: 6px; }
+.brand.center img { width: 72px; margin-bottom: 2px; }
+.brand.center .kkm { font-size: clamp(1rem, 4.6vw, 1.2rem); text-transform: none; }
+.brand.center .bhg { font-size: clamp(.78rem, 3.4vw, .9rem); margin-top: 0; }
+/* Ringkasan jam bekerja & kehadiran */
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.stat { background: #F5F7FD; border-radius: 14px; padding: 12px; text-align: center; min-width: 0; }
+.stat .lbl { display: block; font-size: .74rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.stat b { display: block; font-size: 1.3rem; color: var(--navy); margin: 4px 0 2px; line-height: 1.15; }
+.stat small { display: block; font-size: .76rem; color: var(--muted); line-height: 1.3; }
+@media (max-width: 340px) { .stats { grid-template-columns: 1fr; } }
 .wrap { max-width: 520px; margin: 0 auto; }
 main.wrap { padding: 0 16px 40px; }
 
