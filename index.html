@@ -28,14 +28,21 @@
   <div class="card punch loading" id="muat">Memuatkan…</div>
 </main>
 
-<!-- Daftar telefon -->
+<!-- Sahkan dengan kod emel -->
 <dialog id="dlgDaftar">
-  <h3>Daftar telefon ini?</h3>
-  <p>Telefon ini akan disimpan untuk <strong id="daftarNama"></strong>. Selepas itu, nama ini hanya boleh direkod dari telefon ini, dan telefon ini hanya untuk nama ini.</p>
+  <h3>Sahkan diri anda</h3>
+  <p id="otpIntro">Kod 6 digit akan dihantar ke emel MOH <strong id="daftarNama"></strong>.</p>
+  <div id="langkahKod" hidden>
+    <label class="field"><span>Kod 6 digit dari emel</span>
+      <input type="text" id="kodOtp" class="otp num" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="••••••"></label>
+    <p class="hint-sm">Tiada dalam Inbox? Semak folder Spam atau Junk.</p>
+  </div>
+  <div class="note" id="otpNota" hidden></div>
   <div class="row">
     <button class="btn ghost" data-close>Batal</button>
-    <button class="btn" id="btnDaftar">Daftar</button>
+    <button class="btn" id="btnDaftar">Hantar kod</button>
   </div>
+  <button type="button" class="linkbtn" id="btnHantarSemula" hidden>Hantar semula kod</button>
 </dialog>
 
 
@@ -199,7 +206,7 @@
       <div class="card punch">
         <div class="picker-intro">
           <h2>Pilih nama anda</h2>
-          <p>Kali pertama sahaja. Selepas ini telefon anda akan terus kenal nama anda.</p>
+          <p>Kod pengesahan akan dihantar ke emel MOH anda. Langkah ini sekali sahaja bagi setiap telefon.</p>
         </div>
       </div>
       <div class="search"><input type="search" id="cari" placeholder="Taip nama atau sektor" autocomplete="off" aria-label="Cari nama"></div>
@@ -222,24 +229,72 @@
     $('senarai').addEventListener('click', e => {
       const b = e.target.closest('button[data-id]'); if (!b) return;
       pilihan = data.staf.find(s => s.id === b.dataset.id);
-      $('daftarNama').textContent = pilihan.nama;
-      $('dlgDaftar').showModal();
+      bukaOtp();
     });
   }
 
-  $('btnDaftar').addEventListener('click', async () => {
+  /* ---------- Log masuk dengan kod emel ---------- */
+  let otpLangkah = 'minta';
+  function bukaOtp() {
+    otpLangkah = 'minta';
+    $('otpIntro').innerHTML = 'Kod 6 digit akan dihantar ke emel MOH bagi <strong>' + esc(pilihan.nama) + '</strong>.';
+    $('langkahKod').hidden = true; $('btnHantarSemula').hidden = true; $('kodOtp').value = '';
+    $('btnDaftar').textContent = 'Hantar kod';
+    note($('otpNota'), '', '');
+    $('dlgDaftar').showModal();
+  }
+  function keLangkahKod(emel) {
+    otpLangkah = 'sahkan';
+    $('otpIntro').innerHTML = 'Kod telah dihantar ke <strong>' + esc(emel || 'emel anda') + '</strong>. Masukkan kod di bawah.';
+    $('langkahKod').hidden = false; $('btnHantarSemula').hidden = false;
+    $('btnDaftar').textContent = 'Sahkan';
+    setTimeout(() => $('kodOtp').focus(), 50);
+  }
+  async function mintaKod() {
     const btn = $('btnDaftar');
-    busy(btn, true, 'Mengesan lokasi…');
+    note($('otpNota'), '', '');
+    busy(btn, true, 'Menghantar kod…');
     try {
-      const loc = await lokasi();
-      const r = await K.api({ action: 'register', deviceId: DEV, id: pilihan.id, ua: navigator.userAgent, ...loc });
-      $('dlgDaftar').close();
-      if (!r.ok) { const n = $('pilihNota'); note(n, 'err', r.mesej); n.scrollIntoView({ behavior: 'smooth' }); return; }
+      const r = await K.api({ action: 'otpRequest', id: pilihan.id });
+      if (!r.ok && r.kod === 'BAD_ACTION') {
+        // Code.gs lama (belum dikemas kini): guna pendaftaran lama
+        btn.innerHTML = '<span class="spinner"></span>Mengesan lokasi…';
+        const loc = await lokasi();
+        const d = await K.api({ action: 'register', deviceId: DEV, id: pilihan.id, ua: navigator.userAgent, ...loc });
+        busy(btn, false);
+        if (!d.ok) { note($('otpNota'), 'err', d.mesej); return; }
+        $('dlgDaftar').close(); saya = d.saya; paparUtama(); window.scrollTo(0, 0); return;
+      }
+      busy(btn, false);
+      if (r.ok) { keLangkahKod(r.emel); return; }
+      if (r.kod === 'OTP_WAIT') { keLangkahKod(r.emel); }
+      note($('otpNota'), 'err', r.mesej);
+    } catch (e) { busy(btn, false); note($('otpNota'), 'err', e.message); }
+    if (otpLangkah === 'sahkan') $('btnDaftar').textContent = 'Sahkan';
+  }
+  async function sahkanKod() {
+    const btn = $('btnDaftar'), kod = $('kodOtp').value.replace(/\D/g, '');
+    if (kod.length !== 6) { note($('otpNota'), 'err', 'Masukkan 6 digit kod dari emel.'); $('kodOtp').focus(); return; }
+    note($('otpNota'), '', '');
+    busy(btn, true, 'Mengesahkan…');
+    try {
+      const r = await K.api({ action: 'otpVerify', id: pilihan.id, kod, deviceId: DEV, ua: navigator.userAgent });
+      if (!r.ok) { busy(btn, false); $('btnDaftar').textContent = 'Sahkan'; note($('otpNota'), 'err', r.mesej); return; }
+      $('dlgDaftar').close(); busy(btn, false);
       saya = r.saya; paparUtama(); window.scrollTo(0, 0);
-    } catch (e) {
-      $('dlgDaftar').close(); note($('pilihNota'), 'err', e.message);
-    } finally { busy(btn, false); }
-  });
+    } catch (e) { busy(btn, false); $('btnDaftar').textContent = 'Sahkan'; note($('otpNota'), 'err', e.message); }
+  }
+  $('kodOtp').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
+  $('kodOtp').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sahkanKod(); } });
+  $('btnHantarSemula').addEventListener('click', () => { otpLangkah = 'minta'; mintaKod(); });
+
+  async function logKeluar() {
+    if (!confirm('Log keluar dari telefon ini? Anda perlu sahkan semula dengan kod emel selepas ini.')) return;
+    try { await K.api({ action: 'logout', deviceId: DEV }); } catch (e) {}
+    saya = null; hadirCache = null; paparPilihNama(); window.scrollTo(0, 0);
+  }
+
+  $('btnDaftar').addEventListener('click', () => otpLangkah === 'minta' ? mintaKod() : sahkanKod());
 
   /* ---------- Skrin utama ---------- */
   function slot(cls, label, masa, where, stampNow) {
@@ -258,7 +313,7 @@
                 <p class="hint">Anda telah keluar. Tekan hanya jika anda menyambung kerja dan mahu kemas kini masa keluar.</p>`;
     app.innerHTML = `
       <div class="card punch">
-        <div class="who"><div class="avatar" aria-hidden="true">${esc(inisial(saya.nama))}</div><div><strong>${esc(saya.nama)}</strong><span>${esc(saya.sektor)}</span></div></div>
+        <div class="who"><div class="avatar" aria-hidden="true">${esc(inisial(saya.nama))}</div><div class="who-txt"><strong>${esc(saya.nama)}</strong><span>${esc(saya.sektor)}</span></div><button type="button" class="linkbtn keluar-akaun" id="btnLogKeluar">Bukan anda?<br>Log keluar</button></div>
         <div class="slots">${slot('in', 'Masuk', h.masuk, h.lokasiMasuk, stampWhich === 'in')}${slot('out', 'Keluar', h.keluar, h.lokasiKeluar, stampWhich === 'out')}</div>
         ${h.isu ? '<div class="issue">' + esc(h.isu) + '</div>' : ''}
         <div class="stats">
@@ -286,11 +341,12 @@
         <div class="note" id="notaCuti" hidden></div>
       </section>
 
-      ${kadPentadbir('Bukan nama anda, atau tukar telefon? Hubungi pentadbir sistem')}
+      ${kadPentadbir('Tiada emel atau tidak terima kod? Hubungi pentadbir sistem')}
       <p class="foot">Rekod sementara sepanjang gangguan sistem ETAMS.</p>`;
 
     $('btnRekod').addEventListener('click', () => rekod($('btnRekod').dataset.type));
     tick(); muatHadirBulan();
+    $('btnLogKeluar').addEventListener('click', logKeluar);
     $('btnPDF').addEventListener('click', muatPDF);
     $('btnBukaCuti').addEventListener('click', () => {
       $('cutiMula').value = $('cutiTamat').value = hariIniISO(); $('cutiCatatan').value = '';
@@ -312,6 +368,7 @@
       let r = await K.api(req);
       // Serasi dengan Code.gs versi lama yang mewajibkan tujuan bila di luar pejabat
       if (!r.ok && r.kod === 'OUTSIDE_NEED_REASON') r = await K.api({ ...req, reason: ulasan.length >= 5 ? ulasan : 'Rekod dari luar pejabat' });
+      if (!r.ok && (r.kod === 'NOT_REGISTERED' || r.kod === 'NOT_OWNER')) { saya = null; paparPilihNama(); note($('pilihNota'), 'err', r.mesej); return; }
       if (!r.ok) { busy(btn, false); note($('nota'), 'err', r.mesej); return; }
       saya.hariIni = r.hariIni;
       paparUtama(type);

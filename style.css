@@ -175,3 +175,11 @@ dialog p { margin: 0 0 14px; color: var(--muted); }
 .btn.ghost .spinner { border-color: rgba(31,63,168,.25); border-top-color: var(--royal); }
 @keyframes spin { to { transform: rotate(360deg); } }
 .loading { text-align: center; padding: 50px 20px; color: var(--muted); }
+
+/* Log masuk kod emel */
+.linkbtn { background: none; border: 0; padding: 6px 0 0; color: var(--bright); font-weight: 600; font-size: .86rem; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+dialog .linkbtn { display: block; margin: 10px auto 0; }
+input.otp { font-size: 1.6rem; letter-spacing: .5em; text-align: center; padding-left: .5em; }
+.hint-sm { font-size: .8rem !important; margin: -4px 0 10px !important; }
+.who-txt { flex: 1; min-width: 0; }
+.keluar-akaun { flex: 0 0 auto; font-size: .74rem; line-height: 1.25; text-align: right; padding: 0; color: var(--muted); }
