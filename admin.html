@@ -153,9 +153,9 @@
       if (!r.ok) { note($('hNota'), 'err', r.mesej); return; }
       rows = r.senarai;
       const hadir = rows.filter(s => s.masuk || s.keluar).length, cuti = rows.filter(s => s.cuti && !s.masuk).length;
-      const lewat = rows.filter(s => /Lewat/.test(s.isu)).length, luar = rows.filter(s => /Tugas luar/.test(s.catatan)).length;
+      const lewat = rows.filter(s => /Lewat/.test(s.isu)).length, luar = rows.filter(s => /Luar pejabat/.test((s.lokasiMasuk || '') + (s.lokasiKeluar || '')) || /Tugas luar/.test(s.catatan)).length;
       $('hStat').innerHTML = `<div><b>${hadir}</b>Hadir</div><div><b>${rows.length - hadir - cuti}</b>Belum direkod</div>
-        <div><b>${cuti}</b>Cuti</div><div><b>${lewat}</b>Lewat masuk</div><div><b>${luar}</b>Tugas luar</div><div><b>${rows.length}</b>Jumlah staf</div>`;
+        <div><b>${cuti}</b>Cuti</div><div><b>${lewat}</b>Lewat masuk</div><div><b>${luar}</b>Luar pejabat</div><div><b>${rows.length}</b>Jumlah staf</div>`;
       draw();
     };
     $('hCari').oninput = draw; $('hMuat').onclick = load; $('hTarikh').onchange = load;
@@ -163,7 +163,7 @@
       const p = e.target.closest('[data-pdf]'), rs = e.target.closest('[data-reset]');
       if (p) pdf(p.dataset.pdf, $('hTarikh').value.slice(0, 7), $('hNota'));
       if (rs) {
-        if (!confirm('Reset pendaftaran telefon untuk ' + rs.dataset.nama + '?\nStaf perlu daftar semula di pejabat.')) return;
+        if (!confirm('Reset pendaftaran telefon untuk ' + rs.dataset.nama + '?\nStaf perlu daftar semula.')) return;
         const r = await call({ action: 'adminReset', id: rs.dataset.reset });
         note($('hNota'), r.ok ? 'ok' : 'err', r.mesej); if (r.ok) load();
       }
@@ -189,7 +189,7 @@
         <button class="btn small ghost" id="bCSV">Muat turun CSV (Excel)</button>
       </div>
       <div class="note" id="bNota" hidden></div>
-      <div class="tblwrap"><table><thead><tr><th>Nama</th><th>Hari bekerja</th><th>Hadir</th><th>Lewat</th><th>Balik awal</th><th>Tiada keluar</th><th>Tugas luar</th><th>Cuti</th><th>Tidak hadir</th><th></th></tr></thead><tbody id="bBody"></tbody></table></div>`;
+      <div class="tblwrap"><table><thead><tr><th>Nama</th><th>Hari bekerja</th><th>Hadir</th><th>Lewat</th><th>Balik awal</th><th>Tiada keluar</th><th>Luar pejabat</th><th>Cuti</th><th>Tidak hadir</th><th></th></tr></thead><tbody id="bBody"></tbody></table></div>`;
     let data = null;
     const load = async () => {
       $('bBody').innerHTML = '<tr><td colspan="10" class="empty">Memuatkan…</td></tr>';
@@ -210,7 +210,7 @@
     $('bBody').onclick = (e) => { const p = e.target.closest('[data-pdf]'); if (p) pdf(p.dataset.pdf, $('bBulan').value, $('bNota')); };
     $('bCSV').onclick = () => {
       if (!data) return;
-      const head = ['Nama', 'Cawangan', 'Sektor', 'Hari bekerja', 'Hadir', 'Lewat masuk', 'Balik awal', 'Tiada rekod keluar', 'Tugas luar', 'Cuti', 'Tidak hadir'];
+      const head = ['Nama', 'Cawangan', 'Sektor', 'Hari bekerja', 'Hadir', 'Lewat masuk', 'Balik awal', 'Tiada rekod keluar', 'Luar pejabat', 'Cuti', 'Tidak hadir'];
       const q = v => '"' + String(v).replace(/"/g, '""') + '"';
       const lines = [head.map(q).join(',')].concat(data.senarai.map(s => {
         const R = s.ringkasan;

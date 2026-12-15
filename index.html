@@ -32,25 +32,12 @@
 <dialog id="dlgDaftar">
   <h3>Daftar telefon ini?</h3>
   <p>Telefon ini akan disimpan untuk <strong id="daftarNama"></strong>. Selepas itu, nama ini hanya boleh direkod dari telefon ini, dan telefon ini hanya untuk nama ini.</p>
-  <p>Anda perlu berada di pejabat untuk mendaftar.</p>
   <div class="row">
     <button class="btn ghost" data-close>Batal</button>
     <button class="btn" id="btnDaftar">Daftar</button>
   </div>
 </dialog>
 
-<!-- Tugas luar -->
-<dialog id="dlgLuar">
-  <h3>Anda di luar kawasan pejabat</h3>
-  <p id="luarMesej"></p>
-  <label class="field"><span>Tujuan tugas luar</span>
-    <textarea id="luarSebab" maxlength="200" placeholder="Contoh: Mesyuarat di Blok E3, KKM"></textarea></label>
-  <p style="font-size:.85rem">Rekod ini akan ditanda "Tugas luar" bersama lokasi anda dalam laporan.</p>
-  <div class="row">
-    <button class="btn ghost" data-close>Batal</button>
-    <button class="btn" id="btnLuar">Rekod tugas luar</button>
-  </div>
-</dialog>
 
 <!-- Cuti -->
 <dialog id="dlgCuti">
@@ -239,6 +226,8 @@
         <div class="who"><div class="avatar" aria-hidden="true">${esc(inisial(saya.nama))}</div><div><strong>${esc(saya.nama)}</strong><span>${esc(saya.sektor)}</span></div></div>
         <div class="slots">${slot('in', 'Masuk', h.masuk, h.lokasiMasuk, stampWhich === 'in')}${slot('out', 'Keluar', h.keluar, h.lokasiKeluar, stampWhich === 'out')}</div>
         ${h.isu ? '<div class="issue">' + esc(h.isu) + '</div>' : ''}
+        <label class="field ulasan"><span>Ulasan (pilihan)</span>
+          <textarea id="ulasan" maxlength="200" rows="2" placeholder="Contoh: Mesyuarat di luar, bekerja dari rumah, lewat kerana kesesakan"></textarea></label>
         <div class="action">${act}</div>
         <div class="note" id="nota" hidden></div>
       </div>
@@ -253,7 +242,7 @@
 
       <section class="section card">
         <h2>Tidak ke pejabat hari ini?</h2>
-        <p class="sub">Jika anda bercuti, berkursus atau bertugas di luar, maklumkan di sini supaya laporan bulanan anda tidak menunjukkan "Tidak hadir". Ini bukan cara untuk rekod masuk dari luar pejabat.</p>
+        <p class="sub">Jika anda bercuti, berkursus atau bertugas di luar, maklumkan di sini supaya laporan bulanan anda tidak menunjukkan "Tidak hadir". Jika anda bekerja dari luar pejabat, guna butang Rekod masuk di atas.</p>
         <button class="btn ghost" id="btnBukaCuti">Maklumkan tidak hadir</button>
         <div class="note" id="notaCuti" hidden></div>
       </section>
@@ -269,39 +258,30 @@
     });
   }
 
-  async function rekod(type, reason) {
+  async function rekod(type) {
     const btn = $('btnRekod');
-    if (type === 'out' && saya.hariIni && saya.hariIni.keluar && !reason &&
+    const ulasan = ($('ulasan') ? $('ulasan').value : '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (type === 'out' && saya.hariIni && saya.hariIni.keluar &&
         !confirm('Kemas kini masa keluar daripada ' + saya.hariIni.keluar + ' kepada masa sekarang?')) return;
     note($('nota'), '', '');
     busy(btn, true, 'Mengesan lokasi…');
     try {
-      const loc = pending ? pending.loc : await lokasi();
+      const loc = await lokasi();
       btn.innerHTML = '<span class="spinner"></span>Menghantar…';
-      const r = await K.api({ action: 'clock', type, deviceId: DEV, id: saya.id, ua: navigator.userAgent, reason: reason || '', ...loc });
-      if (!r.ok && r.kod === 'OUTSIDE_NEED_REASON') {
-        pending = { type, loc };
-        $('luarMesej').textContent = r.mesej; $('luarSebab').value = '';
-        $('dlgLuar').showModal(); busy(btn, false); return;
-      }
-      pending = null;
+      const req = { action: 'clock', type, deviceId: DEV, id: saya.id, ua: navigator.userAgent, ulasan, ...loc };
+      let r = await K.api(req);
+      // Serasi dengan Code.gs versi lama yang mewajibkan tujuan bila di luar pejabat
+      if (!r.ok && r.kod === 'OUTSIDE_NEED_REASON') r = await K.api({ ...req, reason: ulasan.length >= 5 ? ulasan : 'Rekod dari luar pejabat' });
       if (!r.ok) { busy(btn, false); note($('nota'), 'err', r.mesej); return; }
       saya.hariIni = r.hariIni;
       paparUtama(type);
       note($('nota'), r.dalam ? 'ok' : 'warn',
-        (type === 'in' ? 'Masuk' : 'Keluar') + ' direkodkan pada ' + r.masa.slice(0, 5) + (r.dalam ? '.' : ' sebagai tugas luar.'));
+        (type === 'in' ? 'Masuk' : 'Keluar') + ' direkodkan pada ' + r.masa.slice(0, 5) + (r.dalam ? '.' : ' (luar pejabat).'));
     } catch (e) {
-      pending = null; busy(btn, false); note($('nota'), 'err', e.message);
+      busy(btn, false); note($('nota'), 'err', e.message);
     }
   }
 
-  $('btnLuar').addEventListener('click', () => {
-    const s = $('luarSebab').value.trim();
-    if (s.length < 5) { $('luarSebab').focus(); $('luarSebab').placeholder = 'Sila nyatakan tujuan (sekurang-kurangnya 5 aksara)'; return; }
-    $('dlgLuar').close();
-    rekod(pending.type, s);
-  });
-  $('dlgLuar').querySelector('[data-close]').addEventListener('click', () => { pending = null; });
 
   async function muatPDF() {
     const btn = $('btnPDF'), n = $('notaPDF');

@@ -98,7 +98,7 @@
     doc.text('Ringkasan', 14, y);
     doc.autoTable({
       startY: y + 2,
-      head: [['Hari bekerja', 'Hadir', 'Lewat masuk', 'Balik awal', 'Tiada rekod keluar', 'Tugas luar', 'Cuti', 'Tidak hadir']],
+      head: [['Hari bekerja', 'Hadir', 'Lewat masuk', 'Balik awal', 'Tiada rekod keluar', 'Luar pejabat', 'Cuti', 'Tidak hadir']],
       body: [[R.hariBekerja, R.hadir, R.lewat, R.balikAwal, R.tiadaKeluar, R.tugasLuar, R.cuti, R.tidakHadir]],
       theme: 'grid', styles: { fontSize: 8.5, halign: 'center', lineColor: [213, 222, 220], lineWidth: .2 },
       headStyles: { fillColor: [238, 242, 251], textColor: [14, 26, 58] },

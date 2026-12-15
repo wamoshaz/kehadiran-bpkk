@@ -101,6 +101,8 @@ main.wrap { padding: 0 16px 40px; }
 .btn.small { font-size: .9rem; padding: 10px 14px; width: auto; border-radius: 10px; }
 .btn.danger { background: #fff; color: var(--err); border: 1.5px solid #F0C4BF; box-shadow: none; }
 .action { margin-top: 18px; }
+.field.ulasan { margin: 16px 0 0; text-align: left; }
+.field.ulasan textarea { min-height: 56px; }
 .hint { text-align: center; color: var(--muted); font-size: .84rem; margin: 10px 4px 0; }
 
 /* ---------- Notis ---------- */
